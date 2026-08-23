@@ -1,0 +1,32 @@
+@import "tailwindcss";
+
+:root {
+  --ink: #201D1A;
+  --parchment: #EDE6D6;
+  --amber: #A8672B;
+  --signal-red: #B23A2E;
+  --sage: #6E7B58;
+  --slate: #4B5563;
+}
+
+@theme {
+  --color-ink: var(--ink);
+  --color-parchment: var(--parchment);
+  --color-amber: var(--amber);
+  --color-signal-red: var(--signal-red);
+  --color-sage: var(--sage);
+  --color-slate: var(--slate);
+
+  --font-display: var(--font-fraunces), serif;
+  --font-body: var(--font-source-serif), serif;
+  --font-mono: var(--font-ibm-plex-mono), monospace;
+
+  --radius-custom: 4px;
+}
+
+body {
+  background-color: var(--parchment);
+  color: var(--ink);
+  font-family: var(--font-source-serif), serif;
+}
+

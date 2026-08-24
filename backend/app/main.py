@@ -1,8 +1,12 @@
 import time
 import structlog
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, Request, Response, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
 from app.core.logging import setup_logging
+from app.core.database import get_db
+from app.services.rxnav_client import normalize_drug_name, DrugNotFoundError
 
 # Initialize structured logging
 setup_logging()
@@ -55,6 +59,25 @@ async def log_requests(request: Request, call_next):
             duration_ms=round(duration * 1000, 2),
         )
         raise exc
+
+class NormalizeRequest(BaseModel):
+    raw_name: str
+
+@app.post("/api/medications/normalize")
+async def normalize_medication(payload: NormalizeRequest, db: Session = Depends(get_db)):
+    """
+    Endpoint to resolve a raw medication name to its RxNorm details.
+    Uses local cache first, then queries the NIH RxNav API.
+    """
+    try:
+        result = normalize_drug_name(payload.raw_name, db)
+        return result
+    except DrugNotFoundError as e:
+        logger.warning("Drug normalization failed", raw_name=payload.raw_name, reason=str(e))
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        logger.error("Internal error during drug normalization", raw_name=payload.raw_name, error=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error during drug normalization")
 
 @app.get("/health")
 async def health_check():

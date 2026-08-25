@@ -1,5 +1,6 @@
 import time
 import structlog
+import uuid
 from fastapi import FastAPI, Request, Response, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -7,6 +8,17 @@ from sqlalchemy.orm import Session
 from app.core.logging import setup_logging
 from app.core.database import get_db
 from app.services.rxnav_client import normalize_drug_name, DrugNotFoundError
+
+from app.models.models import Patient, Medication, InteractionFlag, Review, FlagType
+from app.services.interaction_detectors.pairwise import check_pairwise_interactions
+from app.services.interaction_detectors.burden import (
+    get_reference_map, 
+    calculate_anticholinergic_burden, 
+    calculate_sedative_load, 
+    detect_duplicate_therapy, 
+    detect_clearance_clustering, 
+    combine_and_score
+)
 
 # Initialize structured logging
 setup_logging()
@@ -78,6 +90,120 @@ async def normalize_medication(payload: NormalizeRequest, db: Session = Depends(
     except Exception as e:
         logger.error("Internal error during drug normalization", raw_name=payload.raw_name, error=str(e))
         raise HTTPException(status_code=500, detail="Internal server error during drug normalization")
+
+@app.post("/api/patients/{patient_id}/review")
+async def review_patient_medications(patient_id: str, db: Session = Depends(get_db)):
+    """
+    Runs both pairwise and cumulative burden interaction detectors for the patient,
+    logs results to interaction_flags, calculates overall risk score, and saves the review.
+    """
+    try:
+        try:
+            pat_uuid = uuid.UUID(patient_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid UUID format for patient ID")
+            
+        patient = db.query(Patient).filter(Patient.id == pat_uuid).first()
+        if not patient:
+            raise HTTPException(status_code=404, detail=f"Patient with ID {patient_id} not found")
+            
+        # Get active medications
+        medications = db.query(Medication).filter(Medication.patient_id == pat_uuid).all()
+        if not medications:
+            return {
+                "patient_name": patient.name,
+                "overall_risk_score": 0,
+                "flags": [],
+                "message": "Patient has no active medications to review."
+            }
+
+        # Clear existing flags for the patient to avoid duplication
+        db.query(InteractionFlag).filter(InteractionFlag.patient_id == pat_uuid).delete()
+        db.commit()
+
+        # Run Phase 4: Pairwise Interaction Detection
+        pairwise_flags = check_pairwise_interactions(medications, db=None)
+
+        # Run Phase 5: Cumulative Burden Detection
+        ref_map = get_reference_map(medications, db)
+        
+        burden_flags = []
+        
+        # 1. Anticholinergic
+        ach_flag = calculate_anticholinergic_burden(medications, ref_map)
+        if ach_flag:
+            burden_flags.append(ach_flag)
+            
+        # 2. Sedative
+        sed_flag = calculate_sedative_load(medications, patient, ref_map)
+        if sed_flag:
+            burden_flags.append(sed_flag)
+            
+        # 3. Duplication
+        dup_flags = detect_duplicate_therapy(medications, ref_map)
+        burden_flags.extend(dup_flags)
+        
+        # 4. Clearance Clustering
+        clear_flags = detect_clearance_clustering(medications, patient, ref_map)
+        burden_flags.extend(clear_flags)
+
+        # Combine all flags
+        all_flags = pairwise_flags + burden_flags
+
+        # Save all flags to interaction_flags table
+        for f in all_flags:
+            flag_model = InteractionFlag(
+                patient_id=pat_uuid,
+                flag_type=FlagType(f["flag_type"]),
+                severity=f["severity"],
+                involved_medication_ids=f["involved_medication_ids"],
+                description=f["description"],
+                evidence=f["evidence"]
+            )
+            db.add(flag_model)
+
+        # Calculate overall score
+        overall_score = combine_and_score(all_flags)
+
+        # Save Review
+        review = Review(
+            patient_id=pat_uuid,
+            overall_risk_score=overall_score,
+            report_json={
+                "patient": {
+                    "id": str(patient.id),
+                    "name": patient.name,
+                    "age": patient.age,
+                    "sex": patient.sex,
+                    "renal_function": patient.renal_function.value,
+                    "hepatic_function": patient.hepatic_function.value
+                },
+                "medications": [
+                    {
+                        "id": str(m.id),
+                        "name": m.drug_name_raw,
+                        "rxnorm_cui": m.rxnorm_cui
+                    } for m in medications
+                ],
+                "flags": all_flags
+            }
+        )
+        db.add(review)
+        db.commit()
+
+        return {
+            "review_id": str(review.id),
+            "patient_name": patient.name,
+            "overall_risk_score": overall_score,
+            "flags": all_flags
+        }
+        
+    except HTTPException as he:
+        raise he
+    except Exception as e:
+        logger.error("Error during patient review execution", patient_id=patient_id, error=str(e))
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Internal server error: {e}")
 
 @app.get("/health")
 async def health_check():

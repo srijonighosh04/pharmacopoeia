@@ -47,4 +47,30 @@ Drug names, concept codes (RxCUI), and class associations are normalized using t
 - **Spelling / Approximate Matching**: `/REST/approximateTerm`
 - **Class / Group Mapping (ATC & EPC)**: `/REST/rxclass/class/byRxcui`
 
-*URL: [NIH RxNav API Documentation](https://rxnav.nlm.nih.gov/)*
+*Note: The NLM Drug-Drug Interaction API (list.json) was discontinued on January 2, 2024. Therefore, Pharmacopoeia utilizes a curated local clinical rules engine for pairwise interaction checks.*
+
+---
+
+## 5. Curated Pairwise Drug-Drug Interactions
+
+The local interaction checking rules are sourced from standard clinical reference materials and guidelines:
+
+1.  **Sildenafil + Isosorbide Mononitrate (Major/Contraindicated)**:
+    - *Clinical Risk*: Severe, life-threatening hypotension via additive vasodilation.
+    - *Citation*: FDA Prescribing Information Contraindications for PDE5 inhibitors and nitrates.
+2.  **Lisinopril + Spironolactone (Moderate/Major)**:
+    - *Clinical Risk*: Additive hyperkalemia.
+    - *Citation*: AHA/ACC Hypertension Guidelines; Beers Criteria recommendations for potassium-sparing diuretics.
+3.  **Lisinopril + Enalapril (Major/Duplication)**:
+    - *Clinical Risk*: Duplicate therapy of ACE inhibitors causing severe hypotension, hyperkalemia, and renal impairment.
+    - *Citation*: ACC/AHA Joint Guidelines.
+4.  **Benzodiazepines (e.g. Lorazepam) + Opioids (e.g. Tramadol) (Major)**:
+    - *Clinical Risk*: Profound sedation, respiratory depression, coma, and death.
+    - *Citation*: FDA Boxed Warning (August 2016) regarding concurrent prescribing of benzodiazepines and opioids.
+5.  **Warfarin + NSAIDs (e.g. Ibuprofen) (Major)**:
+    - *Clinical Risk*: Severe gastrointestinal bleeding and hemorrhage.
+    - *Citation*: CHEST Guideline and Expert Panel Report on Antithrombotic Therapy.
+6.  **Simvastatin + Amlodipine (Moderate)**:
+    - *Clinical Risk*: Increased Simvastatin levels and risk of myopathy/rhabdomyolysis due to CYP3A4 inhibition by Amlodipine.
+    - *Citation*: FDA Drug Safety Communication (December 2011) setting max Simvastatin dose to 20mg when co-administered.
+

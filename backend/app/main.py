@@ -19,6 +19,7 @@ from app.services.interaction_detectors.burden import (
     detect_clearance_clustering, 
     combine_and_score
 )
+from app.agents.review_agent import run_review_agent
 
 # Initialize structured logging
 setup_logging()
@@ -202,6 +203,64 @@ async def review_patient_medications(patient_id: str, db: Session = Depends(get_
         raise he
     except Exception as e:
         logger.error("Error during patient review execution", patient_id=patient_id, error=str(e))
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Internal server error: {e}")
+
+@app.post("/api/patients/{patient_id}/generate-report")
+async def generate_patient_pharmacist_report(patient_id: str, db: Session = Depends(get_db)):
+    """
+    Runs the clinical pharmacist agent to review patient medications and flags,
+    generates a detailed structured pharmacist report, and saves it to reviews.report_json.
+    """
+    try:
+        try:
+            pat_uuid = uuid.UUID(patient_id)
+          # Convert path string parameter to UUID
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid UUID format for patient ID")
+            
+          # Verify patient existence
+        patient = db.query(Patient).filter(Patient.id == pat_uuid).first()
+        if not patient:
+            raise HTTPException(status_code=404, detail=f"Patient with ID {patient_id} not found")
+            
+        # Get the latest review record for this patient.
+        # If none exists, run the review process first to calculate the flags and score!
+        review = db.query(Review).filter(Review.patient_id == pat_uuid).order_by(Review.created_at.desc()).first()
+        
+        if not review:
+            # Run review process dynamically if none exists
+            logger.info("No prior review found for patient. Running review engine first.", patient_id=patient_id)
+            await review_patient_medications(patient_id, db)
+            # Re-fetch latest review
+            review = db.query(Review).filter(Review.patient_id == pat_uuid).order_by(Review.created_at.desc()).first()
+            
+        if not review:
+            raise HTTPException(status_code=500, detail="Failed to run prior review calculation for patient")
+
+        # Run the agentic report generator
+        agent_report = run_review_agent(pat_uuid, db)
+        
+        # Merge report into the review record under the "agentic_report" key
+        report_json = dict(review.report_json) if review.report_json else {}
+        report_json["agentic_report"] = agent_report
+        review.report_json = report_json
+        
+        # Mark state modification so SQLAlchemy detects change in JSON
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(review, "report_json")
+        
+        db.commit()
+        
+        return agent_report
+        
+    except HTTPException as he:
+        raise he
+    except ValueError as ve:
+        logger.warning("Value error during report generation", patient_id=patient_id, error=str(ve))
+        raise HTTPException(status_code=400, detail=str(ve))
+    except Exception as e:
+        logger.error("Error during agentic report generation", patient_id=patient_id, error=str(e))
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Internal server error: {e}")
 

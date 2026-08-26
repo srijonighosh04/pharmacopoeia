@@ -20,6 +20,7 @@ from app.services.interaction_detectors.burden import (
     combine_and_score
 )
 from app.agents.review_agent import run_review_agent
+from app.agents.review_chat import run_review_chat
 
 # Initialize structured logging
 setup_logging()
@@ -261,6 +262,70 @@ async def generate_patient_pharmacist_report(patient_id: str, db: Session = Depe
         raise HTTPException(status_code=400, detail=str(ve))
     except Exception as e:
         logger.error("Error during agentic report generation", patient_id=patient_id, error=str(e))
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Internal server error: {e}")
+
+class ChatMessage(BaseModel):
+    role: str
+    content: str
+
+class ChatRequest(BaseModel):
+    message: str
+    conversation_history: List[ChatMessage]
+
+@app.post("/api/patients/{patient_id}/chat")
+async def chat_with_pharmacist_agent(patient_id: str, payload: ChatRequest, db: Session = Depends(get_db)):
+    """
+    API endpoint for prescribers to have follow-up conversations with the clinical pharmacist chat agent.
+    Appends chat history to the latest Review's report_json.
+    """
+    try:
+        try:
+            pat_uuid = uuid.UUID(patient_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid UUID format for patient ID")
+            
+        patient = db.query(Patient).filter(Patient.id == pat_uuid).first()
+        if not patient:
+            raise HTTPException(status_code=404, detail=f"Patient with ID {patient_id} not found")
+            
+        # Fetch the latest review
+        review = db.query(Review).filter(Review.patient_id == pat_uuid).order_by(Review.created_at.desc()).first()
+        if not review:
+            # Run review dynamically first
+            logger.info("No prior review found for patient. Running review engine first.", patient_id=patient_id)
+            await review_patient_medications(patient_id, db)
+            review = db.query(Review).filter(Review.patient_id == pat_uuid).order_by(Review.created_at.desc()).first()
+            
+        if not review:
+            raise HTTPException(status_code=500, detail="Failed to run prior review calculation for patient")
+            
+        # Map conversation history list of Pydantic models to dicts
+        history_list = [{"role": msg.role, "content": msg.content} for msg in payload.conversation_history]
+        
+        # Execute chat agent ReAct loop
+        response_text = run_review_chat(pat_uuid, payload.message, history_list, db)
+        
+        # Persist chat history in review.report_json
+        report_json = dict(review.report_json) if review.report_json else {}
+        chat_history = report_json.get("chat_history", [])
+        chat_history.append({"role": "user", "content": payload.message})
+        chat_history.append({"role": "assistant", "content": response_text})
+        report_json["chat_history"] = chat_history
+        review.report_json = report_json
+        
+        # Mark state modification so SQLAlchemy detects change in JSON
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(review, "report_json")
+        
+        db.commit()
+        
+        return {"response": response_text}
+        
+    except HTTPException as he:
+        raise he
+    except Exception as e:
+        logger.error("Error during agentic chat session", patient_id=patient_id, error=str(e))
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Internal server error: {e}")
 

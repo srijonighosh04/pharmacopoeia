@@ -12,12 +12,22 @@ interface Patient {
   hepatic_function: string;
 }
 
+interface DrugReferenceInfo {
+  generic_name: string | null;
+  drug_class: string;
+  anticholinergic_score: number;
+  is_sedative: boolean;
+  is_renally_cleared: boolean;
+  is_hepatically_cleared: boolean;
+}
+
 interface Medication {
   id: string;
   drug_name_raw: string;
   rxnorm_cui: string;
   dose: string;
   frequency: string;
+  reference: DrugReferenceInfo | null;
 }
 
 interface RankedConcern {
@@ -41,7 +51,10 @@ interface Flag {
   severity: number;
   involved_medication_ids: string[];
   description: string;
-  evidence: any;
+  evidence: {
+    source: string;
+    mechanism_type?: "pharmacodynamic" | "pharmacokinetic";
+  };
 }
 
 interface ChatMessage {
@@ -79,6 +92,11 @@ export default function PatientReviewPage({ params }: { params: Promise<{ id: st
   const [sendingChat, setSendingChat] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
 
+  // Selected diagram elements
+  const [selectedNode, setSelectedNode] = useState<Medication | null>(null);
+  const [selectedLine, setSelectedLine] = useState<Flag | null>(null);
+  const [hoveredLineId, setHoveredLineId] = useState<string | null>(null);
+
   const fetchPatientDetails = () => {
     fetch(`http://localhost:8000/api/patients/${id}`)
       .then((res) => {
@@ -110,6 +128,8 @@ export default function PatientReviewPage({ params }: { params: Promise<{ id: st
   const handleRunReview = async () => {
     setRunningReview(true);
     setReviewError(null);
+    setSelectedNode(null);
+    setSelectedLine(null);
     
     try {
       // Step 1: Run Polypharmacy burden and pairwise detectors
@@ -175,7 +195,6 @@ export default function PatientReviewPage({ params }: { params: Promise<{ id: st
     } catch (err: any) {
       console.error(err);
       setChatError("Conversation agent failed to compile response.");
-      // Rollback optimistic update on failure to keep log aligned
       setChatHistory(chatHistory);
     } finally {
       setSendingChat(false);
@@ -208,6 +227,24 @@ export default function PatientReviewPage({ params }: { params: Promise<{ id: st
   const { patient, medications, latest_review, active_flags } = data;
   const agenticReport: AgenticReport | null = latest_review?.report_json?.agentic_report || null;
 
+  // Diagram Layout calculations (Circular layout keeps text readable and paths clear for 10-12 medications)
+  const DIAGRAM_SIZE = 500;
+  const CENTER = DIAGRAM_SIZE / 2;
+  const RADIUS = 160;
+
+  const getCoordinates = (index: number, total: number) => {
+    // Offset by -Math.PI / 2 to start laying out from 12 o'clock top position
+    const angle = (2 * Math.PI * index) / total - Math.PI / 2;
+    const x = CENTER + RADIUS * Math.cos(angle);
+    const y = CENTER + RADIUS * Math.sin(angle);
+    return { x, y };
+  };
+
+  // Get only pairwise interaction flags
+  const pairwiseFlags = active_flags.filter(
+    (f) => f.flag_type === "pairwise_interaction" && f.involved_medication_ids.length === 2
+  );
+
   return (
     <div className="flex min-h-screen flex-col bg-parchment text-ink selection:bg-amber/20">
       
@@ -228,7 +265,7 @@ export default function PatientReviewPage({ params }: { params: Promise<{ id: st
       {/* Main Grid Layout */}
       <main className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 p-6 sm:p-8 max-w-7xl w-full mx-auto">
         
-        {/* Left Column: Patient Chart & Meds (5 cols) */}
+        {/* Left Column: Patient Profile, Medication chart & Reaction Diagram (5 cols) */}
         <section className="lg:col-span-5 flex flex-col gap-6">
           
           {/* Patient Card (Chart Tab Style) */}
@@ -266,7 +303,7 @@ export default function PatientReviewPage({ params }: { params: Promise<{ id: st
               </span>
             </div>
             
-            <div className="p-4 flex flex-col gap-3 max-h-[350px] overflow-y-auto">
+            <div className="p-4 flex flex-col gap-3 max-h-[220px] overflow-y-auto">
               {medications.length === 0 ? (
                 <div className="py-6 text-center text-xs font-mono text-slate">No active medications registered.</div>
               ) : (
@@ -312,6 +349,329 @@ export default function PatientReviewPage({ params }: { params: Promise<{ id: st
               )}
             </div>
           </div>
+
+          {/* Interaction Reaction Diagram (Circular SVG layout) */}
+          {latest_review && medications.length > 0 && (
+            <div className="border border-ink/15 rounded-custom bg-parchment shadow-[1px_1px_4px_rgba(32,29,26,0.06)] flex flex-col overflow-hidden">
+              <div className="border-b border-ink/15 bg-ink/[0.02] px-4 py-2.5 font-mono text-[10px] text-slate uppercase font-semibold">
+                Clinical Interaction & Burden Diagram
+              </div>
+              
+              <div className="p-4 flex justify-center items-center bg-ink/[0.005]">
+                <div className="relative" style={{ width: DIAGRAM_SIZE, height: DIAGRAM_SIZE }}>
+                  
+                  {/* Central SVG Canvas for Connecting lines */}
+                  <svg width={DIAGRAM_SIZE} height={DIAGRAM_SIZE} className="absolute top-0 left-0 z-10 pointer-events-none">
+                    <defs>
+                      <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+                        <feGaussianBlur stdDeviation="3" result="blur" />
+                        <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                      </filter>
+                    </defs>
+
+                    {pairwiseFlags.map((flag) => {
+                      const idx1 = medications.findIndex((m) => m.id === flag.involved_medication_ids[0]);
+                      const idx2 = medications.findIndex((m) => m.id === flag.involved_medication_ids[1]);
+                      
+                      if (idx1 === -1 || idx2 === -1) return null;
+                      
+                      const c1 = getCoordinates(idx1, medications.length);
+                      const c2 = getCoordinates(idx2, medications.length);
+                      
+                      // Map severity to color
+                      let lineColor = "#6E7B58"; // Sage (minor)
+                      if (flag.severity >= 80) {
+                        lineColor = "#B23A2E"; // Signal-red (major)
+                      } else if (flag.severity >= 40) {
+                        lineColor = "#A8672B"; // Amber (moderate)
+                      }
+                      
+                      // Map mechanism type to dasharray
+                      const isPK = flag.evidence?.mechanism_type === "pharmacokinetic";
+                      const strokeDash = isPK ? "6, 6" : "none";
+                      
+                      const isHovered = hoveredLineId === flag.id;
+                      const isSelected = selectedLine?.id === flag.id;
+                      const strokeW = isSelected ? 4 : isHovered ? 3.5 : 2;
+
+                      return (
+                        <g key={flag.id}>
+                          {/* Underlay glow on hover or select */}
+                          {(isHovered || isSelected) && (
+                            <line
+                              x1={c1.x}
+                              y1={c1.y}
+                              x2={c2.x}
+                              y2={c2.y}
+                              stroke={lineColor}
+                              strokeWidth={strokeW + 4}
+                              strokeOpacity={0.3}
+                              filter="url(#glow)"
+                            />
+                          )}
+                          <line
+                            x1={c1.x}
+                            y1={c1.y}
+                            x2={c2.x}
+                            y2={c2.y}
+                            stroke={lineColor}
+                            strokeWidth={strokeW}
+                            strokeDasharray={strokeDash}
+                            strokeOpacity={0.85}
+                            transition="stroke-width 0.15s"
+                          />
+                          {/* Transparent overlay for line click target area */}
+                          <line
+                            x1={c1.x}
+                            y1={c1.y}
+                            x2={c2.x}
+                            y2={c2.y}
+                            stroke="transparent"
+                            strokeWidth={14}
+                            className="cursor-pointer pointer-events-auto"
+                            onMouseEnter={() => setHoveredLineId(flag.id)}
+                            onMouseLeave={() => setHoveredLineId(null)}
+                            onClick={() => {
+                              setSelectedLine(flag);
+                              setSelectedNode(null);
+                            }}
+                          />
+                        </g>
+                      );
+                    })}
+                  </svg>
+
+                  {/* Absolute Positioned HTML Medication Nodes */}
+                  {medications.map((med, index) => {
+                    const coords = getCoordinates(index, medications.length);
+                    const isSelected = selectedNode?.id === med.id;
+                    
+                    // Determine if involved in any cumulative burden flags
+                    const contributesToBurden = active_flags.some(
+                      (f) => f.flag_type !== "pairwise_interaction" && f.involved_medication_ids.includes(med.id)
+                    );
+                    
+                    const borderStyle = contributesToBurden 
+                      ? "border-dashed border-amber/50 bg-amber/[0.01]" 
+                      : "border-solid border-ink/10 bg-parchment";
+                      
+                    const selectionOutline = isSelected
+                      ? "outline outline-2 outline-amber outline-offset-1 z-30"
+                      : "hover:border-ink/40 z-20";
+
+                    return (
+                      <button
+                        key={med.id}
+                        onClick={() => {
+                          setSelectedNode(med);
+                          setSelectedLine(null);
+                        }}
+                        style={{
+                          left: `${coords.x}px`,
+                          top: `${coords.y}px`,
+                          transform: "translate(-50%, -50%)",
+                          position: "absolute",
+                          width: "125px"
+                        }}
+                        className={`text-left border border-l-4 border-l-amber p-2 shadow-[0_1px_3px_rgba(32,29,26,0.05)] rounded-custom cursor-pointer transition-all duration-150 flex flex-col gap-0.5 relative ${borderStyle} ${selectionOutline}`}
+                      >
+                        {/* Cumulative Burden Contributor visual tag */}
+                        {contributesToBurden && (
+                          <span 
+                            className="absolute top-1 right-1.5 w-1.5 h-1.5 bg-amber rounded-full animate-pulse"
+                            title="Cumulative burden contributor"
+                          />
+                        )}
+                        <span className="font-mono text-[9px] font-bold text-ink leading-tight truncate">
+                          {med.drug_name_raw}
+                        </span>
+                        <span className="font-body text-[8px] text-slate truncate">
+                          {med.dose} · {med.frequency}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  
+                </div>
+              </div>
+
+              {/* Diagram Legend */}
+              <div className="border-t border-ink/10 p-3 bg-ink/[0.01] flex flex-wrap justify-between gap-x-4 gap-y-2 font-mono text-[9px] text-slate">
+                <div className="flex flex-col gap-1">
+                  <span className="font-semibold uppercase text-ink">Severity Color Code:</span>
+                  <div className="flex gap-2">
+                    <span className="flex items-center gap-1"><span className="w-2 h-2 bg-sage rounded-full"></span> Minor</span>
+                    <span className="flex items-center gap-1"><span className="w-2 h-2 bg-amber rounded-full"></span> Moderate</span>
+                    <span className="flex items-center gap-1"><span className="w-2 h-2 bg-signal-red rounded-full"></span> Major</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <span className="font-semibold uppercase text-ink">Mechanism (Style):</span>
+                  <div className="flex gap-2">
+                    <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-slate"></span> Pharm-Dynamic</span>
+                    <span className="flex items-center gap-1"><span className="w-3 h-0.5 border-t border-dashed border-slate"></span> Pharm-Kinetic</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <span className="font-semibold uppercase text-ink">Burden Indicator:</span>
+                  <span className="flex items-center gap-1">
+                    <span className="w-3 h-3 border border-dashed border-amber rounded-custom bg-amber/5 flex items-center justify-center text-[7px] text-amber">*</span>
+                    Cumulative Contributor
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Interactive Inspection Detail Panel */}
+          {latest_review && (
+            <div className="border border-ink/15 rounded-custom bg-parchment shadow-[1px_1px_4px_rgba(32,29,26,0.06)] flex flex-col overflow-hidden">
+              <div className="border-b border-ink/15 bg-ink/[0.02] px-4 py-2.5 font-mono text-[10px] text-slate uppercase font-semibold">
+                Clinical inspector details
+              </div>
+
+              <div className="p-4 min-h-[120px] flex flex-col justify-center">
+                {/* Default state */}
+                {!selectedNode && !selectedLine && (
+                  <p className="font-body text-xs text-slate text-center leading-relaxed italic">
+                    Select a medication card node or interaction line in the diagram above to inspect details.
+                  </p>
+                )}
+
+                {/* Selected Node details */}
+                {selectedNode && (
+                  <div className="flex flex-col gap-3">
+                    <div className="flex justify-between items-start border-b border-ink/5 pb-2">
+                      <div>
+                        <h4 className="font-display font-bold text-base text-ink">
+                          {selectedNode.drug_name_raw}
+                        </h4>
+                        <span className="font-mono text-[9px] text-slate uppercase">
+                          RxCUI: {selectedNode.rxnorm_cui}
+                        </span>
+                      </div>
+                      <span className="font-mono text-[9px] bg-amber/10 border border-amber/20 text-amber px-2 py-0.5 rounded-custom">
+                        {selectedNode.reference?.drug_class || "Class Unknown"}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-2 font-mono text-[10px] text-slate">
+                      <div className="flex flex-col border border-ink/5 p-2 rounded-custom bg-ink/[0.005]">
+                        <span>Anticholinergic Burden:</span>
+                        <span className="text-ink font-semibold text-xs mt-1">
+                          ACB Score: {selectedNode.reference?.anticholinergic_score ?? 0}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col border border-ink/5 p-2 rounded-custom bg-ink/[0.005]">
+                        <span>CNS Sedative Load:</span>
+                        <span className="text-ink font-semibold text-xs mt-1">
+                          {selectedNode.reference?.is_sedative ? "Yes (Depressant)" : "No"}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col border border-ink/5 p-2 rounded-custom bg-ink/[0.005]">
+                        <span>Renal Pathway:</span>
+                        <span className="text-ink font-semibold text-xs mt-1">
+                          {selectedNode.reference?.is_renally_cleared ? "Renally Cleared" : "No"}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col border border-ink/5 p-2 rounded-custom bg-ink/[0.005]">
+                        <span>Hepatic Pathway:</span>
+                        <span className="text-ink font-semibold text-xs mt-1">
+                          {selectedNode.reference?.is_hepatically_cleared ? "Hepatically Cleared" : "No"}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Associated Active Flags */}
+                    <div className="border-t border-ink/5 pt-3">
+                      <span className="font-mono text-[9px] text-slate uppercase block mb-1.5">
+                        Active Flags involving this drug:
+                      </span>
+                      <div className="flex flex-col gap-1.5">
+                        {active_flags.filter((f) => f.involved_medication_ids.includes(selectedNode.id)).length === 0 ? (
+                          <span className="font-body text-xs text-slate italic">None</span>
+                        ) : (
+                          active_flags
+                            .filter((f) => f.involved_medication_ids.includes(selectedNode.id))
+                            .map((f) => {
+                              let fColor = "text-sage bg-sage/5 border-sage/10";
+                              if (f.severity >= 80) fColor = "text-signal-red bg-signal-red/5 border-signal-red/10";
+                              else if (f.severity >= 40) fColor = "text-amber bg-amber/5 border-amber/10";
+                              
+                              return (
+                                <div
+                                  key={f.id}
+                                  className={`border p-2 rounded-custom font-mono text-[9px] flex justify-between items-center ${fColor}`}
+                                >
+                                  <span className="font-semibold uppercase truncate max-w-[80%]">
+                                    {f.flag_type.replace("_", " ")}
+                                  </span>
+                                  <span>Severity: {f.severity}</span>
+                                </div>
+                              );
+                            })
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Selected Line details */}
+                {selectedLine && (
+                  <div className="flex flex-col gap-3">
+                    <div className="flex justify-between items-start border-b border-ink/5 pb-2">
+                      <div>
+                        <h4 className="font-display font-bold text-base text-ink">
+                          Drug-Drug Interaction Flag
+                        </h4>
+                        <span className="font-mono text-[9px] text-slate uppercase">
+                          Pairwise Mechanism Details
+                        </span>
+                      </div>
+                      <div className="flex flex-col items-end gap-1">
+                        <span className="font-mono text-[9px] bg-signal-red/10 border border-signal-red/20 text-signal-red px-2 py-0.5 rounded-custom font-semibold">
+                          Severity: {selectedLine.severity}/100
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-[10px] font-mono text-slate border-b border-ink/5 pb-3">
+                      <div>INVOLVED MEDS:</div>
+                      <div className="text-ink text-right font-body font-semibold">
+                        {selectedLine.involved_medication_ids
+                          .map((mid) => medications.find((m) => m.id === mid)?.drug_name_raw || "Unknown")
+                          .join(" + ")}
+                      </div>
+
+                      <div>MECHANISM TYPE:</div>
+                      <div className="text-ink text-right uppercase font-semibold">
+                        {selectedLine.evidence?.mechanism_type || "Pharmacodynamic"}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-1 pt-1">
+                      <span className="font-mono text-[9px] text-slate uppercase font-semibold">Clinical Description:</span>
+                      <p className="font-body text-xs text-ink/90 leading-relaxed bg-ink/[0.005] p-2.5 border border-ink/5 rounded-custom">
+                        {selectedLine.description}
+                      </p>
+                    </div>
+
+                    <div className="font-mono text-[8px] text-slate flex gap-1.5 items-center">
+                      <span className="uppercase">Evidence Source:</span>
+                      <span className="text-ink font-semibold italic truncate">
+                        {selectedLine.evidence?.source || "Clinical Pharmacist database"}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
         </section>
 

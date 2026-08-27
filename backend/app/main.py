@@ -1,6 +1,7 @@
 import time
 import structlog
 import uuid
+from typing import List, Dict, Any
 from fastapi import FastAPI, Request, Response, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -9,7 +10,7 @@ from app.core.logging import setup_logging
 from app.core.database import get_db
 from app.services.rxnav_client import normalize_drug_name, DrugNotFoundError
 
-from app.models.models import Patient, Medication, InteractionFlag, Review, FlagType
+from app.models.models import Patient, Medication, InteractionFlag, Review, FlagType, DrugReference
 from app.services.interaction_detectors.pairwise import check_pairwise_interactions
 from app.services.interaction_detectors.burden import (
     get_reference_map, 
@@ -145,7 +146,15 @@ async def get_patient_details(patient_id: str, db: Session = Depends(get_db)):
                     "drug_name_raw": m.drug_name_raw,
                     "rxnorm_cui": m.rxnorm_cui,
                     "dose": m.dose,
-                    "frequency": m.frequency
+                    "frequency": m.frequency,
+                    "reference": {
+                        "generic_name": ref.generic_name if ref else None,
+                        "drug_class": ref.drug_class if ref else "Unknown",
+                        "anticholinergic_score": ref.anticholinergic_score if ref else 0,
+                        "is_sedative": ref.is_sedative if ref else False,
+                        "is_renally_cleared": ref.is_renally_cleared if ref else False,
+                        "is_hepatically_cleared": ref.is_hepatically_cleared if ref else False
+                    } if (ref := db.query(DrugReference).filter(DrugReference.rxnorm_cui == m.rxnorm_cui).first()) else None
                 } for m in medications
             ],
             "latest_review": {
@@ -242,13 +251,16 @@ async def review_patient_medications(patient_id: str, db: Session = Depends(get_
 
         # Save all flags to interaction_flags table
         for f in all_flags:
+            evidence_dict = dict(f["evidence"]) if f.get("evidence") else {}
+            if "mechanism_type" in f:
+                evidence_dict["mechanism_type"] = f["mechanism_type"]
             flag_model = InteractionFlag(
                 patient_id=pat_uuid,
                 flag_type=FlagType(f["flag_type"]),
                 severity=f["severity"],
                 involved_medication_ids=f["involved_medication_ids"],
                 description=f["description"],
-                evidence=f["evidence"]
+                evidence=evidence_dict
             )
             db.add(flag_model)
 

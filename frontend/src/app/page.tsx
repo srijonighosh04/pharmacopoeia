@@ -1,13 +1,51 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+
+interface Patient {
+  id: string;
+  name: string;
+  age: number;
+  sex: string;
+  renal_function: string;
+  hepatic_function: string;
+  latest_score: number | null;
+}
+
 export default function Home() {
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("http://localhost:8000/api/patients")
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error("Failed to retrieve clinical registry");
+        }
+        return res.json();
+      })
+      .then((data) => {
+        setPatients(data);
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.error(err);
+        setError("Unable to connect to clinical backend registry. Make sure the dev server is active.");
+        setLoading(false);
+      });
+  }, []);
+
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center p-4 sm:p-8 bg-parchment text-ink selection:bg-amber/20">
+    <div className="flex min-h-screen flex-col items-center justify-start p-4 sm:p-8 bg-parchment text-ink selection:bg-amber/20">
       {/* Ledger Container */}
-      <div className="w-full max-w-2xl border border-ink/15 rounded-custom bg-parchment shadow-[1px_1px_4px_rgba(32,29,26,0.08)] flex flex-col overflow-hidden">
+      <div className="w-full max-w-4xl border border-ink/15 rounded-custom bg-parchment shadow-[1px_1px_4px_rgba(32,29,26,0.08)] flex flex-col overflow-hidden my-8">
         
         {/* Ledger Header */}
         <div className="border-b border-ink/15 bg-ink/[0.02] px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div className="flex items-center gap-3">
-            <span className="h-2 w-2 rounded-full bg-signal-red"></span>
+            <span className="h-2.5 w-2.5 rounded-full bg-signal-red animate-pulse"></span>
             <span className="font-mono text-xs tracking-wider text-slate uppercase">Clinical Registry</span>
           </div>
           <div className="font-mono text-xs text-slate">
@@ -16,71 +54,99 @@ export default function Home() {
         </div>
 
         {/* Ledger Body */}
-        <div className="p-6 sm:p-8 flex flex-col gap-6">
+        <div className="p-6 sm:p-8 flex flex-col gap-8">
           
           {/* Main Title Section */}
           <div className="flex flex-col gap-3">
             <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-tight text-ink">
               Pharmacopoeia
             </h1>
-            <p className="font-body text-lg sm:text-xl text-ink/80 leading-relaxed max-w-xl">
-              An agentic tool that reviews a patient&apos;s full medication list for drug interactions and cumulative polypharmacy risk.
+            <p className="font-body text-lg sm:text-xl text-ink/80 leading-relaxed max-w-2xl">
+              A clinical decision support tool designed to analyze patient medication records for drug-drug interactions and compound polypharmacy burdens.
             </p>
           </div>
 
           {/* Divider */}
-          <div className="border-t border-dashed border-ink/15 my-2"></div>
+          <div className="border-t border-dashed border-ink/15"></div>
 
-          {/* Clinical Chart Preview */}
-          <div className="border border-ink/10 rounded-custom p-4 bg-ink/[0.01] flex flex-col gap-4">
-            <div className="flex justify-between items-center border-b border-ink/10 pb-2">
-              <span className="font-mono text-xs font-semibold text-slate">ACTIVE MEDICATION RECORD</span>
-              <span className="font-mono text-xs bg-signal-red/10 text-signal-red px-2 py-0.5 rounded-custom font-semibold">
-                RISK LEVEL: SEC-4
-              </span>
-            </div>
-            
-            <div className="grid grid-cols-3 gap-2 text-xs font-mono">
-              <div className="text-slate">PATIENT:</div>
-              <div className="col-span-2 text-ink font-body font-semibold">Arthur Pendelton</div>
-              
-              <div className="text-slate">DOB/AGE:</div>
-              <div className="col-span-2 text-ink">1948-07-12 (78 yrs)</div>
-              
-              <div className="text-slate">MEDICATIONS:</div>
-              <div className="col-span-2 text-ink">9 active prescriptions</div>
-            </div>
+          {/* Demo Patients Section */}
+          <div className="flex flex-col gap-4">
+            <h2 className="font-mono text-xs font-semibold text-slate uppercase tracking-wider">
+              Select Patient Chart to Begin Audit
+            </h2>
 
-            <div className="border-t border-ink/10 pt-2 flex flex-col gap-2">
-              <span className="font-mono text-[10px] uppercase text-slate tracking-wider">Sample Polypharmacy Audit</span>
-              <div className="font-mono text-xs flex flex-col gap-1.5">
-                <div className="flex justify-between items-center py-1 border-b border-ink/5">
-                  <span className="text-ink">01. Lisinopril <span className="text-slate">10mg</span></span>
-                  <span className="text-sage font-semibold uppercase text-[10px]">No Contradiction</span>
-                </div>
-                <div className="flex justify-between items-center py-1 border-b border-ink/5">
-                  <span className="text-ink">02. Spironolactone <span className="text-slate">25mg</span></span>
-                  <span className="text-amber font-semibold uppercase text-[10px]">Moderate Risk</span>
-                </div>
-                <div className="flex justify-between items-center py-1">
-                  <span className="text-ink">03. Potassium Chloride <span className="text-slate">20mEq</span></span>
-                  <span className="text-signal-red font-semibold uppercase text-[10px]">Severe Interaction</span>
-                </div>
+            {loading ? (
+              <div className="flex flex-col items-center justify-center py-12 gap-3 border border-ink/10 rounded-custom bg-ink/[0.01]">
+                <div className="w-6 h-6 border-2 border-amber border-t-transparent rounded-full animate-spin"></div>
+                <span className="font-mono text-xs text-slate">Retrieving patient records...</span>
               </div>
-            </div>
+            ) : error ? (
+              <div className="border border-signal-red/20 rounded-custom p-4 bg-signal-red/[0.02] text-signal-red font-mono text-xs">
+                {error}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {patients.map((p) => {
+                  // Determine risk color and title
+                  let chipBg = "bg-slate/10 text-slate border-slate/20";
+                  let chipText = "Not Audited";
+                  
+                  if (p.latest_score !== null) {
+                    if (p.latest_score < 40) {
+                      chipBg = "bg-sage/15 text-sage border-sage/30";
+                      chipText = `Low Risk (Score: ${p.latest_score})`;
+                    } else if (p.latest_score < 80) {
+                      chipBg = "bg-amber/15 text-amber border-amber/30";
+                      chipText = `Moderate Risk (Score: ${p.latest_score})`;
+                    } else {
+                      chipBg = "bg-signal-red/15 text-signal-red border-signal-red/30";
+                      chipText = `High Risk (Score: ${p.latest_score})`;
+                    }
+                  }
+
+                  return (
+                    <Link
+                      key={p.id}
+                      href={`/patients/${p.id}`}
+                      className="border border-ink/10 hover:border-ink/30 active:border-ink/40 rounded-custom p-4 bg-ink/[0.01] hover:bg-ink/[0.02] flex flex-col justify-between gap-4 transition-all duration-150 group cursor-pointer shadow-[0_1px_2px_rgba(32,29,26,0.03)]"
+                    >
+                      <div className="flex justify-between items-start gap-2">
+                        <div className="flex flex-col gap-1">
+                          <span className="font-display text-lg font-bold text-ink group-hover:text-amber transition-colors duration-150">
+                            {p.name.replace("Demo Patient — ", "")}
+                          </span>
+                          <span className="font-body text-xs text-slate">
+                            {p.age} yrs · {p.sex}
+                          </span>
+                        </div>
+                        <span className={`font-mono text-[10px] uppercase font-semibold px-2 py-0.5 border rounded-custom ${chipBg}`}>
+                          {chipText}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-x-2 gap-y-1 font-mono text-[10px] text-slate border-t border-ink/5 pt-3">
+                        <div>RENAL FUNCTION:</div>
+                        <div className="text-ink text-right font-body font-semibold">
+                          {p.renal_function.replace("_", " ")}
+                        </div>
+                        <div>HEPATIC FUNCTION:</div>
+                        <div className="text-ink text-right font-body font-semibold">
+                          {p.hepatic_function.replace("_", " ")}
+                        </div>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          {/* Actions */}
-          <div className="flex flex-col sm:flex-row items-center gap-4 mt-2">
-            <button 
-              type="button"
-              className="w-full sm:w-auto px-6 py-3 bg-amber hover:bg-amber/90 active:bg-amber/95 text-parchment font-mono text-sm font-semibold rounded-custom transition-colors duration-150 ease-in-out text-center cursor-pointer shadow-[0_1px_2px_rgba(0,0,0,0.1)]"
-            >
-              Start a review
-            </button>
-            <div className="text-xs text-slate font-mono text-center sm:text-left">
-              * Non-functional mockup. Requires patient intake records.
-            </div>
+          {/* Explanation Callout */}
+          <div className="border border-amber/15 bg-amber/[0.02] rounded-custom p-4 flex flex-col gap-2">
+            <span className="font-mono text-[10px] uppercase text-amber font-semibold tracking-wider">PROJECT CORE THESIS</span>
+            <p className="font-body text-sm text-ink/90 leading-relaxed">
+              Standard clinical checkers isolate pairwise drug-drug interactions, often failing to detect the compounding load of multiple sub-critical agents. **Pharmacopoeia** analyzes the patient&apos;s holistic clinical factors to measure cumulative anticholinergic burden, sedative loads, therapeutic duplications, and pathway clearance clustering.
+            </p>
           </div>
 
         </div>

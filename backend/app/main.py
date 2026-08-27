@@ -74,6 +74,94 @@ async def log_requests(request: Request, call_next):
         )
         raise exc
 
+@app.get("/api/patients")
+async def get_patients(db: Session = Depends(get_db)):
+    """
+    Retrieves all patients with their details and latest review risk scores.
+    """
+    try:
+        patients = db.query(Patient).all()
+        results = []
+        for p in patients:
+            latest_review = db.query(Review).filter(Review.patient_id == p.id).order_by(Review.created_at.desc()).first()
+            score = latest_review.overall_risk_score if latest_review else None
+            results.append({
+                "id": str(p.id),
+                "name": p.name,
+                "age": p.age,
+                "sex": p.sex,
+                "renal_function": p.renal_function.value,
+                "hepatic_function": p.hepatic_function.value,
+                "latest_score": score
+            })
+        return results
+    except Exception as e:
+        logger.error("Error fetching patients list", error=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error fetching patients")
+
+@app.get("/api/patients/{patient_id}")
+async def get_patient_details(patient_id: str, db: Session = Depends(get_db)):
+    """
+    Retrieves specific patient profile, medications, flags, and review history.
+    """
+    try:
+        try:
+            pat_uuid = uuid.UUID(patient_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid UUID format for patient ID")
+            
+        patient = db.query(Patient).filter(Patient.id == pat_uuid).first()
+        if not patient:
+            raise HTTPException(status_code=404, detail=f"Patient with ID {patient_id} not found")
+            
+        medications = db.query(Medication).filter(Medication.patient_id == pat_uuid).all()
+        latest_review = db.query(Review).filter(Review.patient_id == pat_uuid).order_by(Review.created_at.desc()).first()
+        flags = db.query(InteractionFlag).filter(InteractionFlag.patient_id == pat_uuid).all()
+        
+        flags_json = [
+            {
+                "id": str(f.id),
+                "flag_type": f.flag_type.value,
+                "severity": f.severity,
+                "involved_medication_ids": f.involved_medication_ids,
+                "description": f.description,
+                "evidence": f.evidence
+            }
+            for f in flags
+        ]
+        
+        return {
+            "patient": {
+                "id": str(patient.id),
+                "name": patient.name,
+                "age": patient.age,
+                "sex": patient.sex,
+                "renal_function": patient.renal_function.value,
+                "hepatic_function": patient.hepatic_function.value
+            },
+            "medications": [
+                {
+                    "id": str(m.id),
+                    "drug_name_raw": m.drug_name_raw,
+                    "rxnorm_cui": m.rxnorm_cui,
+                    "dose": m.dose,
+                    "frequency": m.frequency
+                } for m in medications
+            ],
+            "latest_review": {
+                "id": str(latest_review.id),
+                "overall_risk_score": latest_review.overall_risk_score,
+                "report_json": latest_review.report_json,
+                "created_at": latest_review.created_at.isoformat()
+            } if latest_review else None,
+            "active_flags": flags_json
+        }
+    except HTTPException as he:
+        raise he
+    except Exception as e:
+        logger.error("Error fetching patient details", patient_id=patient_id, error=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error fetching patient details")
+
 class NormalizeRequest(BaseModel):
     raw_name: str
 

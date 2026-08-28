@@ -15,9 +15,12 @@ export default function HistoryPage() {
   const [reviews, setReviews] = useState<ReviewRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
+
+  const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
   useEffect(() => {
-    fetch("http://localhost:8000/api/reviews")
+    fetch(`${API_URL}/api/reviews`)
       .then((res) => {
         if (!res.ok) {
           throw new Error("Failed to retrieve review audit history");
@@ -26,14 +29,16 @@ export default function HistoryPage() {
       })
       .then((data) => {
         setReviews(data);
+        setBackendOnline(true);
         setLoading(false);
       })
       .catch((err) => {
         console.error(err);
         setError("Unable to connect to clinical backend registry.");
+        setBackendOnline(false);
         setLoading(false);
       });
-  }, []);
+  }, [API_URL]);
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-start p-4 sm:p-8 bg-parchment text-ink selection:bg-amber/20">
@@ -155,7 +160,9 @@ export default function HistoryPage() {
         {/* Ledger Footer */}
         <div className="border-t border-ink/15 bg-ink/[0.01] px-6 py-4 flex flex-col sm:flex-row items-center justify-between text-xs font-mono text-slate gap-2">
           <span>DEPARTMENT OF GERIATRICS & PHARMACOLOGY</span>
-          <span>SYSTEM ONLINE</span>
+          <span className={backendOnline === false ? "text-signal-red font-bold" : ""}>
+            {backendOnline === false ? "SYSTEM OFFLINE" : "SYSTEM ONLINE"}
+          </span>
         </div>
 
       </div>

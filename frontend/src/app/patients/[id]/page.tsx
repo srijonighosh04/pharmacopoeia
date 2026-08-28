@@ -97,9 +97,12 @@ export default function PatientReviewPage({ params }: { params: Promise<{ id: st
   const [selectedNode, setSelectedNode] = useState<Medication | null>(null);
   const [selectedLine, setSelectedLine] = useState<Flag | null>(null);
   const [hoveredLineId, setHoveredLineId] = useState<string | null>(null);
+  const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
+
+  const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
   const fetchPatientDetails = () => {
-    fetch(`http://localhost:8000/api/patients/${id}`)
+    fetch(`${API_URL}/api/patients/${id}`)
       .then((res) => {
         if (!res.ok) {
           throw new Error("Unable to retrieve patient profile records.");
@@ -108,6 +111,7 @@ export default function PatientReviewPage({ params }: { params: Promise<{ id: st
       })
       .then((resData: PatientDetailsResponse) => {
         setData(resData);
+        setBackendOnline(true);
         if (resData.latest_review?.report_json?.chat_history) {
           setChatHistory(resData.latest_review.report_json.chat_history);
         } else {
@@ -118,6 +122,7 @@ export default function PatientReviewPage({ params }: { params: Promise<{ id: st
       .catch((err) => {
         console.error(err);
         setError("Error connecting to clinical backend registry.");
+        setBackendOnline(false);
         setLoading(false);
       });
   };
@@ -135,7 +140,7 @@ export default function PatientReviewPage({ params }: { params: Promise<{ id: st
     try {
       // Step 1: Run Polypharmacy burden and pairwise detectors
       setReviewStep("1/2: Analysing active medications & patient clearance pathways...");
-      const reviewRes = await fetch(`http://localhost:8000/api/patients/${id}/review`, {
+      const reviewRes = await fetch(`${API_URL}/api/patients/${id}/review`, {
         method: "POST"
       });
       if (!reviewRes.ok) {
@@ -144,7 +149,7 @@ export default function PatientReviewPage({ params }: { params: Promise<{ id: st
 
       // Step 2: Generate agentic reconciliation report
       setReviewStep("2/2: Consultation with clinical pharmacist agent...");
-      const reportRes = await fetch(`http://localhost:8000/api/patients/${id}/generate-report`, {
+      const reportRes = await fetch(`${API_URL}/api/patients/${id}/generate-report`, {
         method: "POST"
       });
       if (!reportRes.ok) {
@@ -176,7 +181,7 @@ export default function PatientReviewPage({ params }: { params: Promise<{ id: st
     setChatHistory(updatedHistory);
 
     try {
-      const res = await fetch(`http://localhost:8000/api/patients/${id}/chat`, {
+      const res = await fetch(`${API_URL}/api/patients/${id}/chat`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json"
@@ -358,7 +363,11 @@ export default function PatientReviewPage({ params }: { params: Promise<{ id: st
               {chatOpen ? "[ 💬 Close Chat ]" : "[ 💬 Consultation Chat ]"}
             </button>
           )}
-          <div className="font-mono text-xs text-slate">
+          <div className="font-mono text-xs text-slate flex items-center gap-2">
+            <span className={`h-1.5 w-1.5 rounded-full ${
+              backendOnline === null ? "bg-slate/40 animate-pulse" :
+              backendOnline ? "bg-sage" : "bg-signal-red animate-pulse"
+            }`}></span>
             Risk Rating: <span className="font-semibold text-ink">{latest_review ? `${latest_review.overall_risk_score}/100` : "PENDING"}</span>
           </div>
         </div>
@@ -1027,7 +1036,9 @@ export default function PatientReviewPage({ params }: { params: Promise<{ id: st
       {/* Footer */}
       <footer className="border-t border-ink/15 bg-ink/[0.01] px-6 py-4 flex flex-col sm:flex-row items-center justify-between text-xs font-mono text-slate gap-2 mt-auto">
         <span>DEPARTMENT OF GERIATRICS & PHARMACOLOGY</span>
-        <span>SYSTEM ONLINE</span>
+        <span className={backendOnline === false ? "text-signal-red font-bold" : ""}>
+          {backendOnline === false ? "SYSTEM OFFLINE" : "SYSTEM ONLINE"}
+        </span>
       </footer>
 
     </div>

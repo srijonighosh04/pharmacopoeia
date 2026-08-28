@@ -17,9 +17,12 @@ export default function Home() {
   const [patients, setPatients] = useState<Patient[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
+
+  const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
   useEffect(() => {
-    fetch("http://localhost:8000/api/patients")
+    fetch(`${API_URL}/api/patients`)
       .then((res) => {
         if (!res.ok) {
           throw new Error("Failed to retrieve clinical registry");
@@ -28,14 +31,16 @@ export default function Home() {
       })
       .then((data) => {
         setPatients(data);
+        setBackendOnline(true);
         setLoading(false);
       })
       .catch((err) => {
         console.error(err);
-        setError("Unable to connect to clinical backend registry. Make sure the dev server is active.");
+        setError("Unable to connect to clinical backend registry. Make sure the backend server is active.");
+        setBackendOnline(false);
         setLoading(false);
       });
-  }, []);
+  }, [API_URL]);
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-start p-4 sm:p-8 bg-parchment text-ink selection:bg-amber/20">
@@ -45,8 +50,16 @@ export default function Home() {
         {/* Ledger Header */}
         <div className="border-b border-ink/15 bg-ink/[0.02] px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div className="flex items-center gap-3">
-            <span className="h-2.5 w-2.5 rounded-full bg-signal-red animate-pulse"></span>
-            <span className="font-mono text-xs tracking-wider text-slate uppercase">Clinical Registry</span>
+            <span className={`h-2.5 w-2.5 rounded-full ${
+              backendOnline === null ? "bg-slate/40 animate-pulse" :
+              backendOnline ? "bg-sage" : "bg-signal-red animate-pulse"
+            }`}></span>
+            <span className={`font-mono text-xs tracking-wider uppercase ${
+              backendOnline === false ? "text-signal-red font-semibold" : "text-slate"
+            }`}>
+              {backendOnline === null ? "Clinical Registry (Checking...)" :
+               backendOnline ? "Clinical Registry (Online)" : "Clinical Registry (Offline)"}
+            </span>
           </div>
           <div className="flex items-center gap-4 font-mono text-xs text-slate">
             <Link href="/history" className="text-amber-dark hover:underline hover:text-amber-dark/80 font-semibold">
@@ -181,7 +194,9 @@ export default function Home() {
         {/* Ledger Footer */}
         <div className="border-t border-ink/15 bg-ink/[0.01] px-6 py-4 flex flex-col sm:flex-row items-center justify-between text-xs font-mono text-slate gap-2">
           <span>DEPARTMENT OF GERIATRICS & PHARMACOLOGY</span>
-          <span>SYSTEM ONLINE</span>
+          <span className={backendOnline === false ? "text-signal-red font-bold" : ""}>
+            {backendOnline === false ? "SYSTEM OFFLINE" : "SYSTEM ONLINE"}
+          </span>
         </div>
 
       </div>

@@ -48,8 +48,14 @@ export default function Home() {
             <span className="h-2.5 w-2.5 rounded-full bg-signal-red animate-pulse"></span>
             <span className="font-mono text-xs tracking-wider text-slate uppercase">Clinical Registry</span>
           </div>
-          <div className="font-mono text-xs text-slate">
-            System ID: <span className="text-ink">PH-2026-v4</span>
+          <div className="flex items-center gap-4 font-mono text-xs text-slate">
+            <Link href="/history" className="text-amber hover:underline hover:text-amber/80 font-semibold">
+              [ 📋 History Ledger ]
+            </Link>
+            <span>·</span>
+            <div>
+              System ID: <span className="text-ink">PH-2026-v4</span>
+            </div>
           </div>
         </div>
 
@@ -146,6 +152,14 @@ export default function Home() {
             <span className="font-mono text-[10px] uppercase text-amber font-semibold tracking-wider">PROJECT CORE THESIS</span>
             <p className="font-body text-sm text-ink/90 leading-relaxed">
               Standard clinical checkers isolate pairwise drug-drug interactions, often failing to detect the compounding load of multiple sub-critical agents. **Pharmacopoeia** analyzes the patient&apos;s holistic clinical factors to measure cumulative anticholinergic burden, sedative loads, therapeutic duplications, and pathway clearance clustering.
+            </p>
+          </div>
+
+          {/* Persistent Disclaimer (Clinical Voice) */}
+          <div className="border border-ink/10 bg-ink/[0.01] rounded-custom p-4 mt-2">
+            <span className="font-mono text-[9px] uppercase text-slate font-semibold tracking-wider block mb-1">CLINICAL RESOURCE DISCLAIMER</span>
+            <p className="font-body text-xs text-slate leading-relaxed">
+              Educational/portfolio tool for clinical decision-support research. Not a substitute for professional pharmacist or physician judgment. Uses public RxNorm data and demo patient records.
             </p>
           </div>
 

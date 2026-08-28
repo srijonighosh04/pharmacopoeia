@@ -75,6 +75,28 @@ async def log_requests(request: Request, call_next):
         )
         raise exc
 
+@app.get("/api/reviews")
+async def get_all_reviews(db: Session = Depends(get_db)):
+    """
+    Retrieves all past reviews across patients, including names, scores, and dates.
+    """
+    try:
+        reviews = db.query(Review).order_by(Review.created_at.desc()).all()
+        results = []
+        for r in reviews:
+            patient = db.query(Patient).filter(Patient.id == r.patient_id).first()
+            results.append({
+                "id": str(r.id),
+                "patient_id": str(r.patient_id),
+                "patient_name": patient.name if patient else "Unknown",
+                "overall_risk_score": r.overall_risk_score,
+                "created_at": r.created_at.isoformat()
+            })
+        return results
+    except Exception as e:
+        logger.error("Error fetching reviews list", error=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error fetching reviews")
+
 @app.get("/api/patients")
 async def get_patients(db: Session = Depends(get_db)):
     """

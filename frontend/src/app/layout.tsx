@@ -7,6 +7,7 @@ const fraunces = Fraunces({
   variable: "--font-fraunces",
   display: "swap",
   weight: ["400", "600", "700", "800"],
+  fallback: ["Times New Roman", "Times", "serif"],
 });
 
 const sourceSerif = Source_Serif_4({
@@ -14,6 +15,7 @@ const sourceSerif = Source_Serif_4({
   variable: "--font-source-serif",
   display: "swap",
   weight: ["400", "500", "600", "700"],
+  fallback: ["Georgia", "serif"],
 });
 
 const ibmPlexMono = IBM_Plex_Mono({
@@ -21,6 +23,7 @@ const ibmPlexMono = IBM_Plex_Mono({
   variable: "--font-ibm-plex-mono",
   display: "swap",
   weight: ["400", "500", "600", "700"],
+  fallback: ["Courier New", "Courier", "monospace"],
 });
 
 export const metadata: Metadata = {

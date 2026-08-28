@@ -4,6 +4,7 @@
   --ink: #201D1A;
   --parchment: #EDE6D6;
   --amber: #A8672B;
+  --amber-dark: #8F4F15;
   --signal-red: #B23A2E;
   --sage: #6E7B58;
   --slate: #4B5563;
@@ -13,6 +14,7 @@
   --color-ink: var(--ink);
   --color-parchment: var(--parchment);
   --color-amber: var(--amber);
+  --color-amber-dark: var(--amber-dark);
   --color-signal-red: var(--signal-red);
   --color-sage: var(--sage);
   --color-slate: var(--slate);

@@ -247,7 +247,7 @@ export default function PatientReviewPage({ params }: { params: Promise<{ id: st
                 const diagEl = document.getElementById("reaction-diagram-container");
                 if (diagEl) diagEl.scrollIntoView({ behavior: "smooth" });
               }}
-              className="font-mono text-[10px] font-bold text-amber hover:underline cursor-pointer bg-amber/5 px-1 py-0.5 border border-amber/15 rounded-custom inline-block align-baseline"
+              className="font-mono text-[10px] font-bold text-amber-dark hover:underline cursor-pointer bg-amber-dark/5 px-1 py-0.5 border border-amber-dark/20 rounded-custom inline-block align-baseline"
             >
               {matchText}
             </button>
@@ -268,9 +268,37 @@ export default function PatientReviewPage({ params }: { params: Promise<{ id: st
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-parchment text-ink font-mono text-xs gap-3">
-        <div className="w-6 h-6 border-2 border-amber border-t-transparent rounded-full animate-spin"></div>
-        <span>Opening patient ledger...</span>
+      <div className="flex min-h-screen flex-col bg-parchment text-ink p-6 sm:p-8 animate-pulse">
+        <header className="border-b border-ink/15 pb-4 mb-6 flex justify-between items-center">
+          <div className="h-4 bg-ink/10 rounded w-1/4"></div>
+          <div className="h-4 bg-ink/10 rounded w-1/6"></div>
+        </header>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 max-w-7xl w-full mx-auto">
+          {/* Column 1 */}
+          <div className="lg:col-span-5 flex flex-col gap-6">
+            <div className="border border-ink/15 rounded-custom p-4 h-[120px] bg-ink/[0.005] flex flex-col gap-2">
+              <div className="h-4 bg-ink/10 rounded w-1/2"></div>
+              <div className="h-3 bg-ink/5 rounded w-1/3"></div>
+            </div>
+            <div className="border border-ink/15 rounded-custom p-4 h-[250px] bg-ink/[0.005] flex flex-col gap-3">
+              <div className="h-4 bg-ink/10 rounded w-1/3"></div>
+              <div className="h-10 bg-ink/5 rounded w-full"></div>
+              <div className="h-10 bg-ink/5 rounded w-full"></div>
+              <div className="h-10 bg-ink/5 rounded w-full"></div>
+            </div>
+          </div>
+          {/* Column 2 */}
+          <div className="lg:col-span-4 border border-ink/15 rounded-custom p-4 h-[400px] bg-ink/[0.005] flex flex-col gap-3">
+            <div className="h-4 bg-ink/10 rounded w-1/2"></div>
+            <div className="h-20 bg-ink/5 rounded w-full"></div>
+            <div className="h-32 bg-ink/5 rounded w-full"></div>
+          </div>
+          {/* Column 3 */}
+          <div className="lg:col-span-3 border border-ink/15 rounded-custom p-4 h-[400px] bg-ink/[0.005] flex flex-col gap-3">
+            <div className="h-4 bg-ink/10 rounded w-1/2"></div>
+            <div className="h-full bg-ink/5 rounded w-full"></div>
+          </div>
+        </div>
       </div>
     );
   }
@@ -281,7 +309,7 @@ export default function PatientReviewPage({ params }: { params: Promise<{ id: st
         <div className="w-full max-w-md border border-signal-red/20 bg-signal-red/[0.02] p-6 rounded-custom flex flex-col gap-4 text-center">
           <span className="font-mono text-xs text-signal-red font-semibold uppercase tracking-wider">REGISTRY ACCESS ERROR</span>
           <p className="font-body text-sm text-ink/95 leading-relaxed">{error || "Patient not found."}</p>
-          <Link href="/" className="font-mono text-xs text-amber hover:underline mt-2">
+          <Link href="/" className="font-mono text-xs text-amber-dark hover:underline mt-2">
             ← Return to Registry Index
           </Link>
         </div>
@@ -325,7 +353,7 @@ export default function PatientReviewPage({ params }: { params: Promise<{ id: st
           {latest_review && (
             <button
               onClick={() => setChatOpen(!chatOpen)}
-              className="font-mono text-xs text-amber hover:text-amber/80 font-semibold px-2 py-1 border border-amber/25 rounded-custom hover:bg-amber/5 cursor-pointer transition-colors"
+              className="font-mono text-xs text-amber-dark hover:text-amber-dark/80 font-semibold px-2 py-1 border border-amber-dark/25 rounded-custom hover:bg-amber-dark/5 cursor-pointer transition-colors"
             >
               {chatOpen ? "[ 💬 Close Chat ]" : "[ 💬 Consultation Chat ]"}
             </button>
@@ -437,8 +465,13 @@ export default function PatientReviewPage({ params }: { params: Promise<{ id: st
                   Clinical Interaction & Burden Diagram
                 </div>
                 
-                <div className="p-4 flex justify-center items-center bg-ink/[0.005]">
-                  <div className="relative" style={{ width: DIAGRAM_SIZE, height: DIAGRAM_SIZE }}>
+                {/* Mobile optimization callout */}
+                <div className="md:hidden border-b border-amber-dark/10 bg-amber/[0.02] p-3 text-center font-mono text-[9px] text-amber-dark leading-relaxed">
+                  ⚠️ Interaction diagram optimized for desktop. Swipe horizontally to view full network.
+                </div>
+                
+                <div className="p-4 overflow-x-auto select-none bg-ink/[0.005] flex flex-col items-start md:items-center w-full min-w-0 scrollbar-thin">
+                  <div className="relative mx-auto flex-shrink-0" style={{ width: DIAGRAM_SIZE, height: DIAGRAM_SIZE }}>
                     
                     {/* Central SVG Canvas for Connecting lines */}
                     <svg width={DIAGRAM_SIZE} height={DIAGRAM_SIZE} className="absolute top-0 left-0 z-10 pointer-events-none">

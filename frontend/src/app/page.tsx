@@ -49,7 +49,7 @@ export default function Home() {
             <span className="font-mono text-xs tracking-wider text-slate uppercase">Clinical Registry</span>
           </div>
           <div className="flex items-center gap-4 font-mono text-xs text-slate">
-            <Link href="/history" className="text-amber hover:underline hover:text-amber/80 font-semibold">
+            <Link href="/history" className="text-amber-dark hover:underline hover:text-amber-dark/80 font-semibold">
               [ 📋 History Ledger ]
             </Link>
             <span>·</span>
@@ -82,9 +82,22 @@ export default function Home() {
             </h2>
 
             {loading ? (
-              <div className="flex flex-col items-center justify-center py-12 gap-3 border border-ink/10 rounded-custom bg-ink/[0.01]">
-                <div className="w-6 h-6 border-2 border-amber border-t-transparent rounded-full animate-spin"></div>
-                <span className="font-mono text-xs text-slate">Retrieving patient records...</span>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="border border-ink/10 rounded-custom p-4 bg-ink/[0.005] animate-pulse flex flex-col justify-between gap-4 h-[125px]">
+                    <div className="flex justify-between items-start">
+                      <div className="flex flex-col gap-2 w-2/3">
+                        <div className="h-4 bg-ink/10 rounded w-3/4"></div>
+                        <div className="h-3 bg-ink/5 rounded w-1/3"></div>
+                      </div>
+                      <div className="h-5 bg-ink/10 rounded w-1/4"></div>
+                    </div>
+                    <div className="border-t border-ink/5 pt-3 grid grid-cols-2 gap-2">
+                      <div className="h-3 bg-ink/5 rounded w-1/2"></div>
+                      <div className="h-3 bg-ink/5 rounded w-3/4 justify-self-end"></div>
+                    </div>
+                  </div>
+                ))}
               </div>
             ) : error ? (
               <div className="border border-signal-red/20 rounded-custom p-4 bg-signal-red/[0.02] text-signal-red font-mono text-xs">
@@ -118,7 +131,7 @@ export default function Home() {
                     >
                       <div className="flex justify-between items-start gap-2">
                         <div className="flex flex-col gap-1">
-                          <span className="font-display text-lg font-bold text-ink group-hover:text-amber transition-colors duration-150">
+                          <span className="font-display text-lg font-bold text-ink group-hover:text-amber-dark transition-colors duration-150">
                             {p.name.replace("Demo Patient — ", "")}
                           </span>
                           <span className="font-body text-xs text-slate">
@@ -149,7 +162,7 @@ export default function Home() {
 
           {/* Explanation Callout */}
           <div className="border border-amber/15 bg-amber/[0.02] rounded-custom p-4 flex flex-col gap-2">
-            <span className="font-mono text-[10px] uppercase text-amber font-semibold tracking-wider">PROJECT CORE THESIS</span>
+            <span className="font-mono text-[10px] uppercase text-amber-dark font-semibold tracking-wider">PROJECT CORE THESIS</span>
             <p className="font-body text-sm text-ink/90 leading-relaxed">
               Standard clinical checkers isolate pairwise drug-drug interactions, often failing to detect the compounding load of multiple sub-critical agents. **Pharmacopoeia** analyzes the patient&apos;s holistic clinical factors to measure cumulative anticholinergic burden, sedative loads, therapeutic duplications, and pathway clearance clustering.
             </p>

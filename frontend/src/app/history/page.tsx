@@ -129,7 +129,7 @@ export default function HistoryPage() {
                         <td className="py-3.5 px-4 text-right whitespace-nowrap">
                           <Link
                             href={`/patients/${r.patient_id}`}
-                            className="font-mono text-xs text-amber hover:underline hover:text-amber/80 font-semibold"
+                            className="font-mono text-xs text-amber-dark hover:underline hover:text-amber-dark/80 font-semibold"
                           >
                             Inspect Chart →
                           </Link>
